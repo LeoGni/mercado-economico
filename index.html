@@ -116,6 +116,15 @@ body[data-step="18"] .layout{max-width:1380px;margin:12px auto}.new-dashboard{di
 #gate-email:-webkit-autofill,#gate-email:-webkit-autofill:hover,#gate-email:-webkit-autofill:focus,#gate-email:-webkit-autofill:active{-webkit-box-shadow:0 0 0 1000px #fff inset!important;box-shadow:0 0 0 1000px #fff inset!important;-webkit-text-fill-color:#111!important;caret-color:#111;}
 #gate-email::placeholder{color:#888;-webkit-text-fill-color:#888;}
 </style>
+<style>
+/* Payment options: three columns for radio, description and price. */
+.new-offer .purchase fieldset{min-width:0;width:100%;margin-inline:0;box-sizing:border-box}
+.new-offer .purchase .plan{display:grid;grid-template-columns:18px minmax(0,1fr) max-content;gap:10px;align-items:center;width:100%;box-sizing:border-box;min-width:0}
+.new-offer .purchase .plan input{margin:0;width:18px;height:18px}
+.new-offer .purchase .plan span{min-width:0;overflow-wrap:anywhere}
+.new-offer .purchase .plan b{justify-self:end;white-space:nowrap;font-size:clamp(1rem,4.5vw,1.35rem);line-height:1.2}
+@media(max-width:380px){.new-offer .purchase .plan{gap:6px;grid-template-columns:16px minmax(0,1fr) max-content;padding:10px}.new-offer .purchase .plan input{width:16px;height:16px}.new-offer .purchase .plan b{font-size:1rem}}
+</style>
 </head>
 <body>
 <a class="skip" href="#question">Ir para a pergunta</a>
@@ -312,13 +321,22 @@ for(const r of Engine.recipes){if(!r.photo)r.photo=extraPhotos[r.id]}
 const CHECKOUT = { mensal: 'https://pay.kirvano.com/22a86f10-ba3b-4870-8e4e-cb44da8f0475', vitalicio: 'https://pay.kirvano.com/c87d5a44-347b-4c5a-a369-d0220b8096a9' };
 let animation = 0;
 const QuizSound=(()=>{
- let ctx,master,last={},previous=new WeakMap();
- function init(){try{if(!ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;ctx=new AC();master=ctx.createGain();master.gain.value=.26;master.connect(ctx.destination)}if(ctx.state==='suspended')ctx.resume().catch(()=>{});}catch(e){}}
+ let ctx,master,last={},previous=new WeakMap(),pending=null,unlocked=false;
+ function init(){try{
+   if(navigator.audioSession && navigator.audioSession.type!=='playback'){try{navigator.audioSession.type='playback'}catch(e){}}
+   if(!ctx||ctx.state==='closed'){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;ctx=new AC();master=ctx.createGain();master.gain.value=.26;master.connect(ctx.destination);unlocked=false;}
+   if(!unlocked||ctx.state!=='running'){
+     const silent=ctx.createBufferSource();silent.buffer=ctx.createBuffer(1,1,ctx.sampleRate);silent.connect(master);silent.start(0);
+     if(ctx.state!=='running')ctx.resume().then(flush).catch(()=>{});else flush();
+   }
+ }catch(e){}}
+ function flush(){if(!ctx||ctx.state!=='running')return;unlocked=true;const item=pending;pending=null;if(item&&performance.now()-item.at<1500)play(item.k,item.p);}
+
  function tone(f,end,d=.09,v=.25,delay=0,type='sine'){if(!ctx||ctx.state!=='running'||document.hidden)return;const t=ctx.currentTime+delay,o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(end,t+d);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(master);o.start(t);o.stop(t+d+.01)}
  function noise(d=.18,v=.15,low=600,high=2000,delay=0){if(!ctx||ctx.state!=='running'||document.hidden)return;const t=ctx.currentTime+delay,b=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*d),ctx.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;const o=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();o.buffer=b;f.type='bandpass';f.Q.value=.7;f.frequency.setValueAtTime(low,t);f.frequency.exponentialRampToValueAtTime(high,t+d);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+d*.18);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(f);f.connect(g);g.connect(master);o.start(t);o.stop(t+d)}
  function mallet(f,d=.16,v=.13,delay=0){tone(f,f,d,v,delay,'sine');tone(f*2.76,f*2.73,d*.32,v*.23,delay,'sine')}
  function click(v=.19,delay=0){noise(.022,v,2800,1300,delay);tone(180,85,.035,v*.48,delay,'sine')}
- function play(k,p=.5){try{p=Math.max(0,Math.min(1,p));switch(k){
+ function play(k,p=.5){try{if(document.hidden)return;if(!ctx||ctx.state!=='running'){pending={k,p,at:performance.now()};return;}p=Math.max(0,Math.min(1,p));switch(k){
  case 'select':tone(290,125,.075,.28,0,'sine');noise(.024,.09,1000,450);break;
  case 'multi':click(.24);mallet(1047,.085,.09);break;
  case 'off':noise(.045,.17,1600,420);tone(210,110,.055,.12,0,'triangle');break;
@@ -332,7 +350,9 @@ const QuizSound=(()=>{
  case 'celebrate':noise(.24,.32,4800,900);tone(120,42,.14,.23);for(let i=0;i<7;i++)noise(.035,.085,3500+i*230,1400,.055+i*.048);[523.25,659.25,783.99,1046.5].forEach((f,i)=>mallet(f,.50,.15,i*.10));[523.25,659.25,783.99].forEach(f=>tone(f,f,.65,.055,.38,'triangle'));break;
  }}catch(e){}}
  function tick(k,p){const now=performance.now();const interval=k==='slider'?65:k==='roulette'?90:85;if(now-(last[k]||0)<interval)return;last[k]=now;play(k,p)}
- document.addEventListener('pointerdown',init,{capture:true,passive:true});document.addEventListener('keydown',init,true);
+ ['pointerdown','pointerup','touchstart','touchend','mousedown','click'].forEach(type=>document.addEventListener(type,init,{capture:true,passive:true}));document.addEventListener('keydown',init,true);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){pending=null;}else if(ctx&&ctx.state==='running'){flush();}});
+ window.addEventListener('pageshow',()=>{if(ctx&&ctx.state==='running')flush();});
  document.addEventListener('click',e=>{const b=e.target.closest('button,a');if(!b||b.disabled||b.hidden)return;init();if(b.matches('#back,.return'))play('back');else if(b.matches('[data-gear]'))play(b.getAttribute('aria-pressed')==='true'?'off':'gear');else if(b.matches('.chip,[data-mood],[data-dislike],[data-allergy]'))play(b.getAttribute('aria-pressed')==='true'?'off':'multi');else if(b.matches('#next,#gen-continue,.cta')||/continuar|ver minhas refeições|desbloquear/i.test(b.textContent))play('next');else play('select')},true);
  document.addEventListener('input',e=>{const el=e.target;if(!el.matches('input[type=range]'))return;const p=Math.max(0,Math.min(1,(Number(el.value)-Number(el.min||0))/(Number(el.max||100)-Number(el.min||0)||1)));if(previous.get(el)!==el.value){previous.set(el,el.value);tick('slider',p)}},true);
  return {play,tick};
